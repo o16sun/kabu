@@ -47,10 +47,18 @@ def send_email(subject: str, body: str) -> bool:
         msg["From"] = user
         msg["To"] = mail_to
 
-        with smtplib.SMTP(host, port, timeout=20) as server:
-            server.starttls()
-            server.login(user, password)
-            server.send_message(msg)
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, timeout=20) as server:
+                server.ehlo()
+                server.login(user, password)
+                server.send_message(msg)
+        else:
+            with smtplib.SMTP(host, port, timeout=20) as server:
+                server.ehlo()
+                server.starttls()
+                server.ehlo()
+                server.login(user, password)
+                server.send_message(msg)
         return True
     except Exception as e:
         print(f"メール送信エラー詳細: {type(e).__name__}: {e}")
