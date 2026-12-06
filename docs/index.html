@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>スクリーニング候補一覧 | o16sun/kabu</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --positive: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+    }
+    .meta {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    input, select, button {
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+    }
+    button {
+      cursor: pointer;
+      border-color: var(--accent);
+    }
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 680px;
+    }
+    th, td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      font-size: 0.92rem;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: rgba(15, 23, 42, 0.45);
+    }
+    tr:last-child td { border-bottom: none; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .pos { color: var(--positive); font-weight: 600; }
+    .empty {
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>スクリーニング候補一覧（現物）</h1>
+      <div class="meta" id="updatedAt">読み込み中...</div>
+    </header>
+
+    <div class="controls">
+      <input type="text" id="searchInput" placeholder="銘柄コード・銘柄名・メモで検索" />
+      <select id="sortSelect">
+        <option value="volume_desc">出来高が多い順</option>
+        <option value="change_desc">前日比（%）が高い順</option>
+        <option value="price_asc">価格が安い順</option>
+        <option value="code_asc">銘柄コード順</option>
+      </select>
+      <button type="button" id="reloadBtn">再読み込み</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>コード</th>
+            <th>銘柄名</th>
+            <th>区分</th>
+            <th class="num">現在値</th>
+            <th class="num">前日比</th>
+            <th class="num">出来高</th>
+            <th>想定期間</th>
+            <th>メモ</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <tr><td colspan="9" class="empty">データを読み込んでいます...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let rawData = [];
+
+    function formatNumber(val) {
+      if (val === null || val === undefined || Number.isNaN(Number(val))) return "-";
+      return Number(val).toLocaleString("ja-JP");
+    }
+
+    function renderTable() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const sortKey = document.getElementById("sortSelect").value;
+      const tbody = document.getElementById("tableBody");
+
+      let rows = rawData.filter((item) => {
+        if (!q) return true;
+        const hay = `${item.code ?? ""} ${item.name ?? ""} ${item.signal ?? ""} ${item.horizon ?? ""}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      rows.sort((a, b) => {
+        if (sortKey === "volume_desc") return (Number(b.volume) || 0) - (Number(a.volume) || 0);
+        if (sortKey === "change_desc") return (Number(b.change_pct) || 0) - (Number(a.change_pct) || 0);
+        if (sortKey === "price_asc") return (Number(a.price) || 0) - (Number(b.price) || 0);
+        if (sortKey === "code_asc") return String(a.code ?? "").localeCompare(String(b.code ?? ""));
+        return 0;
+      });
+
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="9" class="empty">該当する銘柄がありません。</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map((item, idx) => {
+        const chg = Number(item.change_pct);
+        const chgClass = chg > 0 ? "pos" : "";
+        const chgText = Number.isNaN(chg) ? "-" : `${chg > 0 ? "+" : ""}${chg}%`;
+        return `
+          <tr>
+            <td>${idx + 1}</td>
+            <td>${item.code ?? "-"}</td>
+            <td><strong>${item.name ?? "-"}</strong></td>
+            <td>${item.side ?? "現物"}</td>
+            <td class="num">${formatNumber(item.price)}</td>
+            <td class="num ${chgClass}">${chgText}</td>
+            <td class="num">${formatNumber(item.volume)}</td>
+            <td>${item.horizon ?? "-"}</td>
+            <td>${item.signal ?? ""}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function loadCandidates() {
+      const updatedEl = document.getElementById("updatedAt");
+      try {
+        const res = await fetch(`./candidates.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        rawData = Array.isArray(data.candidates) ? data.candidates : [];
+        updatedEl.textContent = `最終更新: ${data.updated_at ?? "-"}（${rawData.length}件）`;
+        renderTable();
+      } catch (err) {
+        updatedEl.textContent = "データ取得エラー";
+        document.getElementById("tableBody").innerHTML =
+          `<tr><td colspan="9" class="empty">candidates.json の読み込みに失敗しました（${err.message}）。</td></tr>`;
+      }
+    }
+
+    document.getElementById("searchInput").addEventListener("input", renderTable);
+    document.getElementById("sortSelect").addEventListener("change", renderTable);
+    document.getElementById("reloadBtn").addEventListener("click", loadCandidates);
+    loadCandidates();
+  </script>
+</body>
+</html>
