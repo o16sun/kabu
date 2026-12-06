@@ -1,77 +1,92 @@
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
-import numpy as np
+import json
 import pandas as pd
 
-from config import CONFIG, SCHEDULE_SLOTS_JST
-from src.notifier import notify_candidates
 
-def get_slot_label(now_jst: datetime) -> str:
-    closest_hour = min(SCHEDULE_SLOTS_JST.keys(), key=lambda h: abs(now_jst.hour - h))
-    return SCHEDULE_SLOTS_JST[closest_hour]
+ROOT_DIR = Path(__file__).resolve().parent.parent
+OUTPUT_JSON = ROOT_DIR / "docs" / "candidates.json"
 
 
 def fetch_market_dataframe() -> pd.DataFrame:
     """
-    東証銘柄の集計用DataFrameを返す関数。
-    必要な列: code, name, close, prev_close, volume, avg_vol_20d
-    ※ 30日の作業時に実データ取得（J-Quants / 株価CSV 等）へ差し替え・拡張します。
+    東証の市場データを取得する関数。
+    TODO: 実データ取得ロジックに差し替え予定。
     """
-    return pd.DataFrame(
-        columns=["code", "name", "close", "prev_close", "volume", "avg_vol_20d"]
-    )
+    sample_rows = [
+        {
+            "code": "7203",
+            "name": "トヨタ自動車",
+            "side": "現物",
+            "price": 2850.0,
+            "volume": 18500000,
+            "change_pct": 2.4,
+            "horizon": "1〜2日",
+            "signal": "出来高増・短期反発狙い",
+        },
+        {
+            "code": "6758",
+            "name": "ソニーグループ",
+            "side": "現物",
+            "price": 3120.0,
+            "volume": 9400000,
+            "change_pct": 1.8,
+            "horizon": "1〜2日",
+            "signal": "出来高増・トレンド継続",
+        },
+        {
+            "code": "8306",
+            "name": "三菱UFJフィナンシャル・グループ",
+            "side": "現物",
+            "price": 1745.0,
+            "volume": 24100000,
+            "change_pct": 1.5,
+            "horizon": "数時間〜1日",
+            "signal": "出来高上位・押し目圏",
+        },
+    ]
+    return pd.DataFrame(sample_rows)
 
 
-def score_candidates(df: pd.DataFrame) -> pd.DataFrame:
+def screen_candidates(df: pd.DataFrame, limit: int = 20) -> list[dict]:
     if df.empty:
-        return df
+        return []
 
-    work = df.copy()
-    work["vol_ratio"] = work["volume"] / work["avg_vol_20d"].replace(0, np.nan)
-    work["price_chg_pct"] = ((work["close"] - work["prev_close"]) / work["prev_close"].replace(0, np.nan)) * 100.0
+    filtered = df[df["side"] == "現物"].copy()
+    if "volume" in filtered.columns:
+        filtered = filtered.sort_values(by="volume", ascending=False)
 
-    filtered = work[
-        (work["avg_vol_20d"] >= CONFIG.min_avg_volume_20d)
-        & (work["close"] >= CONFIG.min_close_price)
-        & (work["vol_ratio"] >= CONFIG.min_volume_ratio)
-        & (work["price_chg_pct"] > 0)
-    ].copy()
+    return filtered.head(limit).to_dict(orient="records")
 
-    if filtered.empty:
-        return filtered
 
-    vol_score = np.log1p(filtered["vol_ratio"].clip(lower=0))
-    mom_score = filtered["price_chg_pct"].clip(lower=0, upper=30) / 10.0
-    filtered["score"] = (
-        CONFIG.volume_weight * vol_score + CONFIG.momentum_weight * mom_score
+def save_candidates_json(candidates: list[dict], output_path: Path = OUTPUT_JSON) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    now_jst = datetime.now(ZoneInfo("Asia/Tokyo")).strftime("%Y-%m-%d %H:%M:%S JST")
+
+    payload = {
+        "updated_at": now_jst,
+        "count": len(candidates),
+        "candidates": candidates,
+    }
+    output_path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
     )
-
-    return filtered.sort_values("score", ascending=False).head(CONFIG.top_n)
-
-
-def format_notification(top_df: pd.DataFrame, now_jst: datetime) -> tuple[str, str]:
-    slot = get_slot_label(now_jst)
-    title = f"【株候補 TOP{CONFIG.top_n}】{now_jst.strftime('%Y-%m-%d %H:%M')} {slot}"
-
-    if top_df.empty:
-        body = "条件に合致する候補データがありませんでした（データソースまたはしきい値を確認してください）。"
-        return title, body
-
-    lines = []
-    for idx, row in enumerate(top_df.itertuples(index=False), start=1):
-        lines.append(
-            f"{idx}. {row.code} {row.name} | 終値:{row.close:.1f} ({row.price_chg_pct:+.1f}%) | 出来高比:{row.vol_ratio:.2f}倍"
-        )
-    return title, "\n".join(lines)
 
 
 def main() -> None:
-    now_jst = datetime.now(ZoneInfo("Asia/Tokyo"))
-    raw_df = fetch_market_dataframe()
-    top_df = score_candidates(raw_df)
-    title, body = format_notification(top_df, now_jst)
-    channel = notify_candidates(title, body)
-    print(f"通知完了: channel={channel}, candidates={len(top_df)}")
+    df = fetch_market_dataframe()
+    candidates = screen_candidates(df, limit=20)
+    save_candidates_json(candidates, OUTPUT_JSON)
+
+    print(f"更新完了: {len(candidates)} 件 -> {OUTPUT_JSON}")
+    for idx, row in enumerate(candidates, start=1):
+        print(
+            f"{idx}. [{row.get('code')}] {row.get('name')} | "
+            f"価格: {row.get('price')} | 出来高: {row.get('volume')} | "
+            f"期間: {row.get('horizon')} | {row.get('signal')}"
+        )
 
 
 if __name__ == "__main__":
