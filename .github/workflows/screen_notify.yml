@@ -1,4 +1,4 @@
-name: Stock Candidate Screener
+name: screen-and-notify
 
 on:
   schedule:
@@ -7,8 +7,11 @@ on:
     - cron: "0 9 * * *"   # 18:00 JST
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  screen-and-notify:
+  screen-and-publish:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -18,23 +21,26 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "pip"
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run screening and notify
+      - name: Run screening and update JSON
         env:
-          TZ: Asia/Tokyo
           PYTHONPATH: .
-          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
-          LINE_TARGET_ID: ${{ secrets.LINE_TARGET_ID }}
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          MAIL_TO: ${{ secrets.MAIL_TO }}
+          TZ: Asia/Tokyo
+        run: python -m src.screen_candidates
+
+      - name: Commit and push updated candidates
         run: |
-          python -m src.screen_candidates
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/candidates.json
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: update candidates.json"
+            git push
+          fi
