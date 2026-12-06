@@ -1,0 +1,36 @@
+{
+  "updated_at": "2026-12-06 14:30:44 JST",
+  "count": 3,
+  "candidates": [
+    {
+      "code": "8306",
+      "name": "三菱UFJフィナンシャル・グループ",
+      "side": "現物",
+      "price": 1745.0,
+      "volume": 24100000,
+      "change_pct": 1.5,
+      "horizon": "数時間〜1日",
+      "signal": "出来高上位・押し目圏"
+    },
+    {
+      "code": "7203",
+      "name": "トヨタ自動車",
+      "side": "現物",
+      "price": 2850.0,
+      "volume": 18500000,
+      "change_pct": 2.4,
+      "horizon": "1〜2日",
+      "signal": "出来高増・短期反発狙い"
+    },
+    {
+      "code": "6758",
+      "name": "ソニーグループ",
+      "side": "現物",
+      "price": 3120.0,
+      "volume": 9400000,
+      "change_pct": 1.8,
+      "horizon": "1〜2日",
+      "signal": "出来高増・トレンド継続"
+    }
+  ]
+}
