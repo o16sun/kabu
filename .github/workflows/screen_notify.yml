@@ -28,6 +28,7 @@ jobs:
       - name: Run screening and notify
         env:
           TZ: Asia/Tokyo
+          PYTHONPATH: .
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_TARGET_ID: ${{ secrets.LINE_TARGET_ID }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
@@ -36,4 +37,4 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
         run: |
-          python src/screen_candidates.py
+          python -m src.screen_candidates
