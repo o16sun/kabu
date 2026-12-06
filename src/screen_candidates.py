@@ -4,8 +4,7 @@ import numpy as np
 import pandas as pd
 
 from config import CONFIG, SCHEDULE_SLOTS_JST
-from notifier import notify_candidates
-
+from src.notifier import notify_candidates
 
 def get_slot_label(now_jst: datetime) -> str:
     closest_hour = min(SCHEDULE_SLOTS_JST.keys(), key=lambda h: abs(now_jst.hour - h))
